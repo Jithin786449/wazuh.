@@ -215,16 +215,31 @@ int audit_restart(void) {
     wfd_t * wfd;
     int status;
     char buffer[4096];
-    char *service_path = NULL;
+    char *binary_path = NULL;
+    char * systemctl_cmd[] = { NULL, "reload", "auditd", NULL };
+    char * service_cmd[] = { NULL, "auditd", "restart", NULL };
+    char **command = NULL;
 
-    if (get_binary_path("service", &service_path) < 0) {
-        mdebug1("Binary '%s' not found in default paths, the full path will not be used.", service_path);
+    // Check for systemctl first (modern systems)
+    if (get_binary_path("systemctl", &binary_path) == 0) {
+        systemctl_cmd[0] = binary_path;
+        command = systemctl_cmd;
+        mdebug1("Using systemctl to reload auditd");
     }
-    char * command[] = { service_path, "auditd", "restart", NULL };
+    // Fallback to service (legacy systems)
+    else if (get_binary_path("service", &binary_path) >= 0) {
+        service_cmd[0] = binary_path;
+        command = service_cmd;
+        mdebug1("Using service to restart auditd");
+    }
+    else {
+        merror("Neither systemctl nor service command found");
+        return -1;
+    }
 
     if (wfd = wpopenv(*command, command, W_BIND_STDERR), !wfd) {
         merror("Could not launch command to restart Auditd: %s (%d)", strerror(errno), errno);
-        os_free(service_path);
+        os_free(binary_path);
         return -1;
     }
 
@@ -235,16 +250,16 @@ int audit_restart(void) {
 
     switch (status = wpclose(wfd), WEXITSTATUS(status)) {
     case 0:
-        os_free(service_path);
+        os_free(binary_path);
         return 0;
     case 127:
         // exec error
         merror("Could not launch command to restart Auditd.");
-        os_free(service_path);
+        os_free(binary_path);
         return -1;
     default:
         merror("Could not restart Auditd service.");
-        os_free(service_path);
+        os_free(binary_path);
         return -1;
     }
 }
