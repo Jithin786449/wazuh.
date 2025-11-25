@@ -87,6 +87,14 @@ private:
      */
     std::filesystem::path getResourcePaths(const std::string& name, ResourceType type) const;
 
+    /**
+     * @brief Resolve the name and type of a resource from its UUID without locking
+     * @param uuid UUID of the resource
+     * @return std::tuple<std::string, ResourceType> Name and type of the resource
+     * @throw std::runtime_error if the UUID does not exist
+     */
+    std::tuple<std::string, ResourceType> resolveNameFromUUIDUnlocked(const std::string& uuid) const;
+
 public:
     /**
      * @brief Construct a new CMStoreNS

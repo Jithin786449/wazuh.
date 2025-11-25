@@ -273,14 +273,7 @@ std::tuple<std::string, ResourceType> CMStoreNS::resolveNameFromUUID(const std::
 {
     // Search in cache the name-type pair for the given UUID
     std::shared_lock lock(m_mutex);
-    auto opt = m_cache.getNameTypeByUUID(uuid);
-
-    if (!opt.has_value())
-    {
-        throw std::runtime_error(fmt::format("Resource with UUID '{}' does not exist", uuid));
-    }
-
-    return opt.value();
+    return resolveNameFromUUIDUnlocked(uuid);
 }
 
 std::string CMStoreNS::resolveHashFromUUID(const std::string& uuid) const
@@ -462,7 +455,7 @@ void CMStoreNS::updateResourceByUUID(const std::string& uuid, const std::string&
 
     std::unique_lock lock(m_mutex); // Acquire write cache and file lock
     // Resolve name-type from UUID
-    auto [name, type] = resolveNameFromUUID(uuid);
+    auto [name, type] = resolveNameFromUUIDUnlocked(uuid);
     // Generate the file path
     auto resourcePath = getResourcePaths(name, type);
     // Compute new hash for the updated content
@@ -508,12 +501,22 @@ void CMStoreNS::deleteResourceByName(const std::string& name, ResourceType type)
     flushCacheToDisk();
 }
 
+std::tuple<std::string, ResourceType> CMStoreNS::resolveNameFromUUIDUnlocked(const std::string& uuid) const
+{
+    auto opt = m_cache.getNameTypeByUUID(uuid);
+    if (!opt)
+    {
+        throw std::runtime_error(fmt::format("Resource with UUID '{}' does not exist", uuid));
+    }
+    return *opt;
+}
+
 void CMStoreNS::deleteResourceByUUID(const std::string& uuid)
 {
     std::unique_lock lock(m_mutex); // Acquire write cache and file lock
 
     // Resolve name-type from UUID
-    auto [name, type] = resolveNameFromUUID(uuid);
+    auto [name, type] = resolveNameFromUUIDUnlocked(uuid);
 
     // Generate the file path
     auto resourcePath = getResourcePaths(name, type);
