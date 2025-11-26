@@ -242,11 +242,13 @@ static void test_audit_restart(void **state) {
     wfd_t * wfd = *state;
     wfd->file_out = (FILE*) 1234;
 
-    char *service_path = NULL;
-    service_path = strdup("/path/to/service");
-    expect_string(__wrap_get_binary_path, command, "service");
-    will_return(__wrap_get_binary_path, service_path);
+    char *systemctl_path = NULL;
+    systemctl_path = strdup("/path/to/systemctl");
+    expect_string(__wrap_get_binary_path, command, "systemctl");
+    will_return(__wrap_get_binary_path, systemctl_path);
     will_return(__wrap_get_binary_path, 0);
+
+    expect_string(__wrap__mdebug1, formatted_msg, "Using systemctl to reload auditd");
 
     will_return(__wrap_wpopenv, wfd);
 
@@ -266,11 +268,13 @@ static void test_audit_restart(void **state) {
 }
 
 static void test_audit_restart_open_error(void **state) {
-    char *service_path = NULL;
-    service_path = strdup("/path/to/service");
-    expect_string(__wrap_get_binary_path, command, "service");
-    will_return(__wrap_get_binary_path, service_path);
+    char *systemctl_path = NULL;
+    systemctl_path = strdup("/path/to/systemctl");
+    expect_string(__wrap_get_binary_path, command, "systemctl");
+    will_return(__wrap_get_binary_path, systemctl_path);
     will_return(__wrap_get_binary_path, 0);
+
+    expect_string(__wrap__mdebug1, formatted_msg, "Using systemctl to reload auditd");
 
     will_return(__wrap_wpopenv, NULL);
 
@@ -285,11 +289,13 @@ static void test_audit_restart_close_exec_error(void **state) {
     wfd_t * wfd = *state;
     wfd->file_out = (FILE*) 1234;
 
-    char *service_path = NULL;
-    service_path = strdup("/path/to/service");
-    expect_string(__wrap_get_binary_path, command, "service");
-    will_return(__wrap_get_binary_path, service_path);
+    char *systemctl_path = NULL;
+    systemctl_path = strdup("/path/to/systemctl");
+    expect_string(__wrap_get_binary_path, command, "systemctl");
+    will_return(__wrap_get_binary_path, systemctl_path);
     will_return(__wrap_get_binary_path, 0);
+
+    expect_string(__wrap__mdebug1, formatted_msg, "Using systemctl to reload auditd");
 
     will_return(__wrap_wpopenv, wfd);
 
@@ -314,11 +320,13 @@ static void test_audit_restart_close_error(void **state) {
     wfd_t * wfd = *state;
     wfd->file_out = (FILE*) 1234;
 
-    char *service_path = NULL;
-    service_path = strdup("/path/to/service");
-    expect_string(__wrap_get_binary_path, command, "service");
-    will_return(__wrap_get_binary_path, service_path);
+    char *systemctl_path = NULL;
+    systemctl_path = strdup("/path/to/systemctl");
+    expect_string(__wrap_get_binary_path, command, "systemctl");
+    will_return(__wrap_get_binary_path, systemctl_path);
     will_return(__wrap_get_binary_path, 0);
+
+    expect_string(__wrap__mdebug1, formatted_msg, "Using systemctl to reload auditd");
 
     will_return(__wrap_wpopenv, wfd);
 
@@ -333,6 +341,59 @@ static void test_audit_restart_close_error(void **state) {
     will_return(__wrap_wpclose, 0xff00);
 
     expect_string(__wrap__merror, formatted_msg, "Could not restart Auditd service.");
+
+    int ret = audit_restart();
+
+    assert_int_equal(ret, -1);
+}
+
+static void test_audit_restart_fallback_to_service(void **state) {
+    wfd_t * wfd = *state;
+    wfd->file_out = (FILE*) 1234;
+
+    // systemctl not found
+    expect_string(__wrap_get_binary_path, command, "systemctl");
+    will_return(__wrap_get_binary_path, NULL);
+    will_return(__wrap_get_binary_path, -1);
+
+    // fallback to service
+    char *service_path = NULL;
+    service_path = strdup("/path/to/service");
+    expect_string(__wrap_get_binary_path, command, "service");
+    will_return(__wrap_get_binary_path, service_path);
+    will_return(__wrap_get_binary_path, 0);
+
+    expect_string(__wrap__mdebug1, formatted_msg, "Using service to restart auditd");
+
+    will_return(__wrap_wpopenv, wfd);
+
+    expect_value(__wrap_fgets, __stream, wfd->file_out);
+    will_return(__wrap_fgets, "test");
+
+    expect_string(__wrap__mdebug1, formatted_msg, "auditd: test");
+
+    expect_value(__wrap_fgets, __stream, wfd->file_out);
+    will_return(__wrap_fgets, NULL);
+
+    will_return(__wrap_wpclose, 0);
+
+    int ret = audit_restart();
+
+    assert_int_equal(ret, 0);
+}
+
+static void test_audit_restart_no_binary_found(void **state) {
+    // systemctl not found
+    expect_string(__wrap_get_binary_path, command, "systemctl");
+    will_return(__wrap_get_binary_path, NULL);
+    will_return(__wrap_get_binary_path, -1);
+
+    // service not found
+    expect_string(__wrap_get_binary_path, command, "service");
+    will_return(__wrap_get_binary_path, NULL);
+    will_return(__wrap_get_binary_path, -1);
+
+    expect_string(__wrap__merror, formatted_msg, "Neither systemctl nor service command found");
 
     int ret = audit_restart();
 
@@ -587,6 +648,8 @@ int main(void) {
         cmocka_unit_test(test_audit_restart_open_error),
         cmocka_unit_test_setup_teardown(test_audit_restart_close_exec_error, test_setup_file, test_teardown_file),
         cmocka_unit_test_setup_teardown(test_audit_restart_close_error, test_setup_file, test_teardown_file),
+        cmocka_unit_test_setup_teardown(test_audit_restart_fallback_to_service, test_setup_file, test_teardown_file),
+        cmocka_unit_test(test_audit_restart_no_binary_found),
         cmocka_unit_test(test_audit_rules_list_append),
         cmocka_unit_test(test_search_audit_rule),
         cmocka_unit_test(test_search_audit_rule_null),
