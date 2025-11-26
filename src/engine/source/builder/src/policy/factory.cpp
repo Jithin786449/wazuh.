@@ -8,6 +8,7 @@
 #include <store/utils.hpp>
 
 #include "asset.hpp"
+#include <base/logging.hpp>
 #include "syntax.hpp"
 
 namespace
@@ -384,6 +385,7 @@ Graph<base::Name, Asset> buildSubgraph(const std::string& subgraphName,
             // 2.2. If no parents, connect to input node
             if (asset.parents().empty())
             {
+                LOG_DEBUG("Decoder graph edge: {} -> {}", subgraphName, assetName);
                 subgraph.addEdge(subgraphName, assetName);
             }
             else
@@ -391,6 +393,7 @@ Graph<base::Name, Asset> buildSubgraph(const std::string& subgraphName,
                 // 2.3. If parents, connect to each parent
                 for (const auto& parent : asset.parents())
                 {
+                    LOG_DEBUG("Decoder graph edge: {} -> {}", parent, assetName);
                     subgraph.addEdge(parent, assetName);
                 }
             }
@@ -408,6 +411,7 @@ Graph<base::Name, Asset> buildSubgraph(const std::string& subgraphName,
                     // children
                     if (subgraph.hasNode(parent))
                     {
+                        LOG_DEBUG("Decoder graph edge (filter): {} -> {}", parent, filterName);
                         subgraph.injectNode(filterName, filters.at(filterName), parent);
                     }
                 }

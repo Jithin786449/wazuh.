@@ -7,6 +7,7 @@
 #include <unordered_set>
 
 #include <fmt/format.h>
+#include <base/logging.hpp>
 
 #include <base/expression.hpp>
 #include <base/graph.hpp>
@@ -324,16 +325,37 @@ base::Expression buildSubgraphExpression(const Graph<base::Name, Asset>& subgrap
     // Avoid duplicating nodes when multiple parents has the same child node
     std::map<std::string, base::Expression> builtNodes;
 
+    enum class VisitState
+    {
+        NotVisited,
+        Visiting,
+        Visited
+    };
+
+    std::map<std::string, VisitState> visitState;
+
     // parentNode Expression is passed as filters need it.
     auto visit = [&](const std::string& current, const std::string& parent, auto& visitRef) -> base::Expression
     {
+        LOG_DEBUG("Decoder graph visit: {} (parent: {})", current, parent);
+
+        const auto itState = visitState.find(current);
+        const auto state = itState == visitState.end() ? VisitState::NotVisited : itState->second;
+        if (state == VisitState::Visiting)
+        {
+            throw std::runtime_error(fmt::format("Circular reference detected in decoder graph at '{}'", current));
+        }
+
         // If node is already built, return it
         if (builtNodes.find(current) != builtNodes.end())
         {
+            LOG_DEBUG("Decoder graph revisit cached node: {}", current);
             return builtNodes[current];
         }
         else
         {
+            visitState[current] = VisitState::Visiting;
+
             // Create node
             // If node has children, create an auxiliary Implication node, with
             // asset as condition and children as consequence, otherwise create an
@@ -377,6 +399,9 @@ base::Expression buildSubgraphExpression(const Graph<base::Name, Asset>& subgrap
                 builtNodes.insert(std::make_pair(current, assetNode));
             }
 
+            LOG_DEBUG("Decoder graph leaving node: {}", current);
+
+            visitState[current] = VisitState::Visited;
             return assetNode;
         }
     };
